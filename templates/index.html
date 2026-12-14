@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Analisis Merge Sort — Data Cuaca</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0;
+      padding: 24px;
+      background: #0f172a;
+      color: #e2e8f0;
+    }
+    .container {
+      max-width: 1050px;
+      margin: 0 auto;
+    }
+    .card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+    }
+    label {
+      display: block;
+      font-size: 14px;
+      margin-bottom: 6px;
+      color: #cbd5e1;
+    }
+    input, select, button {
+      width: 100%;
+      padding: 10px;
+      border-radius: 6px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #f8fafc;
+      box-sizing: border-box;
+    }
+    button {
+      background: #2563eb;
+      border: none;
+      font-weight: bold;
+      cursor: pointer;
+      margin-top: 14px;
+    }
+    button:hover {
+      background: #1d4ed8;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+    }
+    th, td {
+      border: 1px solid #334155;
+      padding: 10px;
+      text-align: left;
+      font-size: 14px;
+    }
+    th {
+      background: #0f172a;
+    }
+    .error {
+      color: #f87171;
+      margin-top: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <h1>Perbandingan Merge Sort: Iteratif vs Rekursif</h1>
+      <p>Studi kasus pengurutan dataset cuaca (<code>weatherHistory.csv</code>) untuk analisis efisiensi algoritma.</p>
+
+      <div class="grid">
+        <div>
+          <label for="algorithm">Pilih Algoritma</label>
+          <select id="algorithm">
+            <option value="both">Keduanya (Iteratif vs Rekursif)</option>
+            <option value="iterative">Iteratif (Bottom-Up)</option>
+            <option value="recursive">Rekursif (Top-Down)</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="sortKey">Kolom Pengurutan</label>
+          <select id="sortKey">
+            <option value="Temperature (C)">Temperature (C)</option>
+            <option value="Humidity">Humidity</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="orderMode">Skenario Urutan Awal</label>
+          <select id="orderMode">
+            <option value="original">Data Asli (Original)</option>
+            <option value="sorted_asc">Terurut Naik (Ascending)</option>
+            <option value="sorted_desc">Terurut Menurun (Descending)</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="sizesInput">Ukuran Input / N (pisahkan koma)</label>
+          <input id="sizesInput" type="text" value="10, 100, 500, 1000, 5000" />
+        </div>
+      </div>
+
+      <button id="runBtn" type="button">Jalankan Pengujian</button>
+      <div id="errorMsg" class="error"></div>
+    </div>
+
+    <div class="card">
+      <h2>Tabel Perbandingan Running Time (ms)</h2>
+      <table>
+        <thead>
+          <tr id="tableHead">
+            <th>Input Size (N)</th>
+            <th>Iteratif (ms)</th>
+            <th>Rekursif (ms)</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody">
+          <tr><td colspan="3">Klik "Jalankan Pengujian" untuk melihat hasil.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>Grafik Running Time</h2>
+      <canvas id="runtimeChart" height="110"></canvas>
+    </div>
+
+    <div class="card">
+      <h2>Pratinjau 10 Data Teratas Hasil Pengurutan</h2>
+      <div style="overflow-x: auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Formatted Date</th>
+              <th>Summary</th>
+              <th>Precip Type</th>
+              <th>Temperature (C)</th>
+              <th>Humidity</th>
+            </tr>
+          </thead>
+          <tbody id="previewBody">
+            <tr><td colspan="5">Belum ada data terurut yang ditampilkan.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let chartInstance = null;
+
+    function renderChart(results, algorithm) {
+      const labels = results.map((r) => r.n);
+      const datasets = [];
+
+      if (algorithm === "both" || algorithm === "iterative") {
+        datasets.push({
+          label: "Iteratif (ms)",
+          data: results.map((r) => r.iterative_ms ?? null),
+          borderColor: "#38bdf8",
+          backgroundColor: "#38bdf8",
+          tension: 0.2
+        });
+      }
+
+      if (algorithm === "both" || algorithm === "recursive") {
+        datasets.push({
+          label: "Rekursif (ms)",
+          data: results.map((r) => r.recursive_ms ?? null),
+          borderColor: "#f97316",
+          backgroundColor: "#f97316",
+          tension: 0.2
+        });
+      }
+
+      const ctx = document.getElementById("runtimeChart").getContext("2d");
+      if (chartInstance) {
+        chartInstance.destroy();
+      }
+      chartInstance = new Chart(ctx, {
+        type: "line",
+        data: { labels, datasets },
+        options: {
+          responsive: true,
+          scales: {
+            x: { title: { display: true, text: "Ukuran Input (N)", color: "#cbd5e1" }, ticks: { color: "#cbd5e1" } },
+            y: { title: { display: true, text: "Running Time (ms)", color: "#cbd5e1" }, ticks: { color: "#cbd5e1" } }
+          },
+          plugins: {
+            legend: { labels: { color: "#e2e8f0" } }
+          }
+        }
+      });
+    }
+
+    function renderTable(results, algorithm) {
+      const head = document.getElementById("tableHead");
+      const body = document.getElementById("tableBody");
+
+      let headHtml = "<th>Input Size (N)</th>";
+      if (algorithm === "both" || algorithm === "iterative") headHtml += "<th>Iteratif (ms)</th>";
+      if (algorithm === "both" || algorithm === "recursive") headHtml += "<th>Rekursif (ms)</th>";
+      head.innerHTML = headHtml;
+
+      body.innerHTML = results.map((r) => {
+        let rowHtml = `<td>${r.n}</td>`;
+        if (algorithm === "both" || algorithm === "iterative") {
+          rowHtml += `<td>${r.iterative_ms !== undefined ? r.iterative_ms : "-"}</td>`;
+        }
+        if (algorithm === "both" || algorithm === "recursive") {
+          rowHtml += `<td>${r.recursive_ms !== undefined ? r.recursive_ms : "-"}</td>`;
+        }
+        return `<tr>${rowHtml}</tr>`;
+      }).join("");
+    }
+
+    function renderPreview(previewRows) {
+      const body = document.getElementById("previewBody");
+      if (!previewRows || previewRows.length === 0) {
+        body.innerHTML = '<tr><td colspan="5">Tidak ada data pratinjau.</td></tr>';
+        return;
+      }
+      body.innerHTML = previewRows.map((item) => `
+        <tr>
+          <td>${item["Formatted Date"] ?? "-"}</td>
+          <td>${item["Summary"] ?? "-"}</td>
+          <td>${item["Precip Type"] ?? "-"}</td>
+          <td>${item["Temperature (C)"] ?? "-"}</td>
+          <td>${item["Humidity"] ?? "-"}</td>
+        </tr>
+      `).join("");
+    }
+
+    document.getElementById("runBtn").addEventListener("click", async () => {
+      const errorEl = document.getElementById("errorMsg");
+      errorEl.textContent = "";
+
+      const algorithm = document.getElementById("algorithm").value;
+      const sortKey = document.getElementById("sortKey").value;
+      const orderMode = document.getElementById("orderMode").value;
+      const rawSizes = document.getElementById("sizesInput").value;
+
+      const sizes = rawSizes
+        .split(",")
+        .map((s) => parseInt(s.trim(), 10))
+        .filter((n) => !Number.isNaN(n) && n > 0);
+
+      if (sizes.length === 0) {
+        errorEl.textContent = "Masukkan minimal satu ukuran input (N) berupa angka positif.";
+        return;
+      }
+
+      try {
+        const res = await fetch("/api/benchmark", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sizes,
+            sort_key: sortKey,
+            order_mode: orderMode,
+            algorithm
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          errorEl.textContent = data.error || "Terjadi kesalahan saat menjalankan benchmark.";
+          return;
+        }
+        renderTable(data.results, algorithm);
+        renderChart(data.results, algorithm);
+        renderPreview(data.preview_top10);
+      } catch (err) {
+        errorEl.textContent = "Gagal menghubungi server Flask: " + err.message;
+      }
+    });
+  </script>
+</body>
+</html>
